@@ -4,6 +4,8 @@ import React, { useState, useEffect, useRef } from "react";
 import AudioAnimationOrb from "@/components/audioAnimationOrb"; // Import the standalone component
 import { FaMicrophone, FaMicrophoneSlash } from "react-icons/fa6";
 import { WavyBackground } from "@/components/ui/wavy-background";
+import { AudioWaveform } from 'lucide-react';
+
 
 export default function Home() {
     const [isListening, setIsListening] = useState(false);
@@ -27,8 +29,9 @@ export default function Home() {
             micStreamRef.current = null;
         }
         if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
-            audioContextRef.current.close();
-            audioContextRef.current = null;
+            audioContextRef.current.close().then(() => {
+                audioContextRef.current = null;
+            });
         }
         analyserRef.current = null;
     };
@@ -38,24 +41,20 @@ export default function Home() {
         try {
             setIsConnecting(true);
 
-            // Request microphone permission
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             micStreamRef.current = stream;
 
-            // Create audio context and analyser
             const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
             audioContextRef.current = audioContext;
 
             const analyser = audioContext.createAnalyser();
             analyser.fftSize = 512;
             analyser.smoothingTimeConstant = 0.7;
-            analyserRef.current = analyser;
+            analyserRef.current = analyser; // Analyser is created here
 
-            // Connect microphone to analyser
             const source = audioContext.createMediaStreamSource(stream);
             source.connect(analyser);
 
-            // Start animation loop
             const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
             const updateLevel = () => {
@@ -63,14 +62,11 @@ export default function Home() {
 
                 analyserRef.current.getByteFrequencyData(dataArray);
 
-                // Calculate RMS for better representation
                 let sum = 0;
                 for (let i = 0; i < dataArray.length; i++) {
                     sum += dataArray[i] * dataArray[i];
                 }
                 const rms = Math.sqrt(sum / dataArray.length);
-
-                // Normalize and amplify
                 const normalizedLevel = Math.min(1, (rms / 128) * 2);
                 setAudioLevel(normalizedLevel);
 
@@ -96,7 +92,7 @@ export default function Home() {
         setAudioLevel(0.2);
     };
 
-    // Idle animation when not listening
+    // Idle animation for the background glow
     useEffect(() => {
         if (!isListening && !isConnecting) {
             const interval = setInterval(() => {
@@ -123,7 +119,9 @@ export default function Home() {
             blur={10}
             speed="fast"
             waveOpacity={0.5}
+            z={-5}
         >
+
             <div style={{
                 display: "flex",
                 flexDirection: "column",
@@ -132,44 +130,60 @@ export default function Home() {
                 minHeight: "100vh",
                 overflow: "hidden",
 
-                gap: "200px",
+                gap: "180px",
                 zIndex: 10
             }}>
-                {/* Standalone Audio Orb */}
-                <div
-                style={{
-                    marginTop: "450px"
+                <div style={{
+                    marginTop: "250px",
                 }}>
-                <AudioAnimationOrb
-                    width={250}
-                    height={250}
-                    animationSensitivity={1.5}
-                    showOrb={true}
-                >
-                    <div
-                        style={{
-                            width: 350,
-                            height: 350,
-                            background: isListening
-                                ? `radial-gradient(circle, rgba(59, 130, 246, ${0.2 + audioLevel * 0.3}) 0%, transparent 70%)`
-                                : "radial-gradient(circle, rgba(168, 85, 247, 0.15) 0%, transparent 70%)",
-                            borderRadius: "100%",
-                            display: "flex",
-                            justifyContent: "center",
-                            alignItems: "center",
-                            transition: "all 0.3s ease",
-                            animation: isListening ? "pulse 2s infinite" : "gentlePulse 3s infinite",
-                            transform: `scale(${1 + audioLevel * 0.15})`,
-                            position: "absolute",
-                            top: "50%",
-                            left: "50%",
-                            marginTop: "-175px",
-                            marginLeft: "-175px",
-                            pointerEvents: "none",
-                        }}
-                    />
-                </AudioAnimationOrb>
+                    {/* Pass the analyser node to the orb component */}
+
+                    <AudioAnimationOrb
+                        width={500}
+                        height={250}
+                        animationSensitivity={3}
+                        showOrb={true}
+                        analyser={analyserRef.current}
+                    >
+                        {/*<div*/}
+                        {/*    style={{*/}
+                        {/*        width: 250,*/}
+                        {/*        height: 250,*/}
+                        {/*        background: isListening*/}
+                        {/*            ? `radial-gradient(circle, rgba(59, 130, 246, ${0.2 + audioLevel * 0.3}) 0%, transparent 65%)` // Adjusted gradient for better blur*/}
+                        {/*            : "radial-gradient(circle, rgba(168, 85, 247, 0.15) 0%, transparent 65%)",*/}
+                        {/*        borderRadius: "100%",*/}
+                        {/*        display: "flex",*/}
+                        {/*        justifyContent: "center",*/}
+                        {/*        alignItems: "center",*/}
+                        {/*        transition: "all 0.3s ease",*/}
+                        {/*        animation: isListening ? "pulse 2s infinite" : "gentlePulse 3s infinite",*/}
+                        {/*        position: "absolute",*/}
+                        {/*        top: "50%",*/}
+                        {/*        left: "50%",*/}
+                        {/*        filter: 'blur(50px)',*/}
+                        {/*        transform: `translate(-50%, -50%) scale(${1 + audioLevel * 0.15})`,*/}
+                        {/*        pointerEvents: "none",*/}
+                        {/*    }}*/}
+
+                        {/*/>*/}
+                        <div
+                            className="shadoworb"
+                            style={{
+                                width: 300,
+                                height: 300,
+                                position: "absolute",
+                                top: "50%",
+                                borderRadius: "100%",
+                                left: "50%",
+                                transform: 'translate(-50%, -50%)',
+                                background: 'radial-gradient(circle, #000000 60%, transparent 100%)',
+                                filter: 'blur(25px)',
+                            }}
+                        />
+                    </AudioAnimationOrb>
                 </div>
+
                 {/* Control Button */}
                 <button
                     onClick={() => {
@@ -214,7 +228,7 @@ export default function Home() {
                             borderRadius: "100%",
                             padding: "2px",
                             background: isListening
-                                ? "linear-gradient(45deg, #f87171, #ef4444)"
+                                ? "linear-gradient(45deg, #60a5fa, #a78bfa, #c084fc)" // Use this instead of the red gradient
                                 : isConnecting
                                     ? "linear-gradient(45deg, #fbbf24, #f59e0b)"
                                     : "linear-gradient(45deg, #60a5fa, #a78bfa, #c084fc)",
@@ -232,7 +246,7 @@ export default function Home() {
                             inset: "2px",
                             borderRadius: "100%",
                             background: isListening
-                                ? "rgba(239, 68, 68, 0.1)"
+                                ? "rgba(139, 92, 246, 0.1)" // Use this instead of the red rgba
                                 : isConnecting
                                     ? "rgba(251, 191, 36, 0.1)"
                                     : "rgba(139, 92, 246, 0.1)",
@@ -242,96 +256,57 @@ export default function Home() {
                             justifyContent: "center",
                             transition: "background 0.3s ease",
                         }}
+
                     >
                         <div style={{
-                            color: isListening ? "#ef4444" : isConnecting ? "#f59e0b" : "#a78bfa",
-                            transition: "all 0.3s ease",
+                            // Sets the icon/spinner color to white for listening/connecting states
+                            color: isListening || isConnecting ? "#FFFFFF" : "#a78bfa",
+                            transition: "color 0.3s ease",
                         }}>
                             {isConnecting ? (
                                 <div style={{
                                     width: "24px",
                                     height: "24px",
+                                    // 'currentColor' makes the border inherit the parent's white color
                                     border: "2px solid currentColor",
                                     borderTopColor: "transparent",
                                     borderRadius: "50%",
                                     animation: "spin 0.6s linear infinite"
                                 }}/>
-                            ) : isListening ? (
-                                <FaMicrophoneSlash style={{ width: "24px", height: "24px" }} />
                             ) : (
-                                <FaMicrophone style={{ width: "24px", height: "24px" }} />
+                                // This handles both the 'isListening' and default states
+                                <AudioWaveform style={{ width: "24px", height: "24px" }} />
                             )}
                         </div>
                     </div>
 
                     {/* Hover glow */}
-                    <div
-                        className="group-hover:opacity-100"
-                        style={{
-                            position: "absolute",
-                            inset: "-20px",
-                            borderRadius: "100%",
-                            background: isListening
-                                ? "radial-gradient(circle, rgba(239, 68, 68, 0.4) 0%, transparent 70%)"
-                                : isConnecting
-                                    ? "radial-gradient(circle, rgba(251, 191, 36, 0.4) 0%, transparent 70%)"
-                                    : "radial-gradient(circle, rgba(139, 92, 246, 0.4) 0%, transparent 70%)",
-                            opacity: 0,
-                            transition: "opacity 0.3s ease",
-                            pointerEvents: "none",
-                            filter: "blur(20px)",
-                        }}
-                    />
+                    {/*<div*/}
+                    {/*    className="group-hover:opacity-100"*/}
+                    {/*    style={{*/}
+                    {/*        position: "absolute",*/}
+                    {/*        inset: "-20px",*/}
+                    {/*        borderRadius: "100%",*/}
+                    {/*        background: isListening*/}
+                    {/*            ? "radial-gradient(circle, rgba(139, 92, 246, 0.4) 0%, transparent 70%)" // Use this instead of the red glow*/}
+                    {/*            : isConnecting*/}
+                    {/*                ? "radial-gradient(circle, rgba(251, 191, 36, 0.4) 0%, transparent 70%)"*/}
+                    {/*                : "radial-gradient(circle, rgba(139, 92, 246, 0.4) 0%, transparent 70%)",*/}
+                    {/*        opacity: 0,*/}
+                    {/*        transition: "opacity 0.3s ease",*/}
+                    {/*        pointerEvents: "none",*/}
+                    {/*        filter: "blur(20px)",*/}
+                    {/*    }}*/}
+                    {/*/>*/}
                 </button>
-
-                {/* Status Text */}
-                <div style={{
-                    color: "rgba(255, 255, 255, 0.9)",
-                    fontSize: "14px",
-                    fontWeight: "500",
-                    textShadow: "0 2px 4px rgba(0,0,0,0.3)",
-                    letterSpacing: "0.5px"
-                }}>
-                </div>
             </div>
 
             {/* CSS Animations */}
             <style jsx>{`
-                @keyframes pulse {
-                    0%, 100% {
-                        opacity: 1;
-                    }
-                    50% {
-                        opacity: 0.8;
-                    }
-                }
-
-                @keyframes gentlePulse {
-                    0%, 100% {
-                        opacity: 0.8;
-                    }
-                    50% {
-                        opacity: 0.6;
-                    }
-                }
-
-                @keyframes rotate {
-                    from {
-                        transform: rotate(0deg);
-                    }
-                    to {
-                        transform: rotate(360deg);
-                    }
-                }
-
-                @keyframes spin {
-                    from {
-                        transform: rotate(0deg);
-                    }
-                    to {
-                        transform: rotate(360deg);
-                    }
-                }
+                @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.8; } }
+                @keyframes gentlePulse { 0%, 100% { opacity: 0.8; } 50% { opacity: 0.6; } }
+                @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+                @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
             `}</style>
         </WavyBackground>
     );
